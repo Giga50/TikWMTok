@@ -1,5 +1,6 @@
 const express = require("express");
 const cors = require("cors");
+const { runProbe } = require("./keyapi");
 
 const app = express();
 
@@ -25,4 +26,8 @@ const PORT = process.env.PORT || 3000;
 
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`TikWMTok API started on port ${PORT}`);
+
+  if (process.env.KEYAPI_PROBE === "1") {
+    runProbe();
+  }
 });
