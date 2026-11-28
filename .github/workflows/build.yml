@@ -54,6 +54,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: TikWMTok-ARM
-          path: artifacts/**/*.appx
+          path: src/TikWMTok/artifacts/**/*.appx
           if-no-files-found: error
           
