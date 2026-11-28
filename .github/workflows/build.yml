@@ -1,0 +1,59 @@
+
+name: Build TikWMTok
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Create app assets
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force -Path "src/TikWMTok/Assets" | Out-Null
+          Add-Type -AssemblyName System.Drawing
+
+          function New-Png($path, $width, $height) {
+            $bitmap = New-Object System.Drawing.Bitmap($width, $height)
+            $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+            $graphics.Clear([System.Drawing.Color]::FromArgb(16, 17, 22))
+            $bitmap.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+            $graphics.Dispose()
+            $bitmap.Dispose()
+          }
+
+          New-Png "src/TikWMTok/Assets/StoreLogo.png" 50 50
+          New-Png "src/TikWMTok/Assets/Square150x150Logo.png" 150 150
+          New-Png "src/TikWMTok/Assets/Square44x44Logo.png" 44 44
+          New-Png "src/TikWMTok/Assets/SplashScreen.png" 620 300
+
+      - name: Build ARM package
+        shell: powershell
+        run: |
+          msbuild "src/TikWMTok/TikWMTok.csproj" `
+            /restore `
+            /p:Configuration=Release `
+            /p:Platform=ARM `
+            /p:AppxPackage=true `
+            /p:AppxBundle=Never `
+            /p:AppxPackageSigningEnabled=false `
+            /p:AppxPackageDir="artifacts\"
+
+      - name: Upload APPX
+        uses: actions/upload-artifact@v4
+        with:
+          name: TikWMTok-ARM
+          path: artifacts/**/*.appx
+          if-no-files-found: error
+          
