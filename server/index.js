@@ -1,3 +1,4 @@
+
 const express = require("express");
 const cors = require("cors");
 const { fetchRecommended } = require("./keyapi");
@@ -7,11 +8,37 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+function describe(value, depth = 0) {
+  if (value === null) return "null";
+
+  if (Array.isArray(value)) {
+    return {
+      type: "array",
+      count: value.length,
+      first: value.length ? describe(value[0], depth + 1) : null
+    };
+  }
+
+  if (typeof value !== "object") {
+    return typeof value;
+  }
+
+  if (depth >= 5) return "object";
+
+  const result = {};
+
+  for (const key of Object.keys(value).slice(0, 60)) {
+    result[key] = describe(value[key], depth + 1);
+  }
+
+  return result;
+}
+
 app.get("/", (req, res) => {
   res.json({
     name: "TikWMTok API",
     status: "online",
-    version: "1.1.0"
+    version: "1.2.0"
   });
 });
 
@@ -22,40 +49,17 @@ app.get("/api/feed", async (req, res) => {
       pullType: 0
     });
 
-    const arrays = {};
-
-    function inspect(value, path = "root", depth = 0) {
-      if (depth > 5 || value == null) return;
-
-      if (Array.isArray(value)) {
-        arrays[path] = {
-          count: value.length,
-          firstItemKeys:
-            value[0] && typeof value[0] === "object"
-              ? Object.keys(value[0])
-              : []
-        };
-
-        if (value[0] && typeof value[0] === "object") {
-          inspect(value[0], path + "[0]", depth + 1);
-        }
-
-        return;
-      }
-
-      if (typeof value === "object") {
-        for (const key of Object.keys(value)) {
-          inspect(value[key], path + "." + key, depth + 1);
-        }
-      }
-    }
-
-    inspect(data);
+    const videos = data?.data?.aweme_list || [];
+    const first = videos[0] || {};
 
     res.json({
       status: "connected",
-      message: "KeyAPI response received",
-      structure: arrays
+      videoCount: videos.length,
+      fields: {
+        video: describe(first.video),
+        author: describe(first.author),
+        statistics: describe(first.statistics)
+      }
     });
   } catch (error) {
     res.status(error.status || 500).json({
