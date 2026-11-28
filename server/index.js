@@ -8,37 +8,47 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-function describe(value, depth = 0) {
-  if (value === null) return "null";
+function getUrl(source) {
+  if (!source) return null;
 
-  if (Array.isArray(value)) {
-    return {
-      type: "array",
-      count: value.length,
-      first: value.length ? describe(value[0], depth + 1) : null
-    };
-  }
+  const urls = source.url_list || [];
 
-  if (typeof value !== "object") {
-    return typeof value;
-  }
+  const candidates = [
+    ...urls,
+    source.uri
+  ];
 
-  if (depth >= 5) return "object";
+  return candidates.find(url =>
+    typeof url === "string" &&
+    /^https:\/\//i.test(url)
+  ) || null;
+}
 
-  const result = {};
+function normalizeVideo(item) {
+  const video = item.video || {};
+  const author = item.author || {};
+  const stats = item.statistics || {};
 
-  for (const key of Object.keys(value).slice(0, 60)) {
-    result[key] = describe(value[key], depth + 1);
-  }
-
-  return result;
+  return {
+    id: item.aweme_id || "",
+    description: item.desc || "",
+    author: author.nickname || "Unknown",
+    username: author.unique_id || "",
+    avatarUrl: getUrl(author.avatar_thumb),
+    videoUrl: getUrl(video.play_addr),
+    coverUrl: getUrl(video.cover),
+    duration: video.duration || 0,
+    views: stats.play_count || "0",
+    likes: stats.digg_count || "0",
+    comments: stats.comment_count || "0"
+  };
 }
 
 app.get("/", (req, res) => {
   res.json({
     name: "TikWMTok API",
     status: "online",
-    version: "1.2.0"
+    version: "2.0.0"
   });
 });
 
@@ -49,17 +59,16 @@ app.get("/api/feed", async (req, res) => {
       pullType: 0
     });
 
-    const videos = data?.data?.aweme_list || [];
-    const first = videos[0] || {};
+    const items = data?.data?.aweme_list || [];
+
+    const videos = items
+      .map(normalizeVideo)
+      .filter(item => item.id && item.videoUrl);
 
     res.json({
       status: "connected",
-      videoCount: videos.length,
-      fields: {
-        video: describe(first.video),
-        author: describe(first.author),
-        statistics: describe(first.statistics)
-      }
+      count: videos.length,
+      videos
     });
   } catch (error) {
     res.status(error.status || 500).json({
