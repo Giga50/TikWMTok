@@ -2,12 +2,17 @@
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
-  IgnorableNamespaces="uap">
+  xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
+  IgnorableNamespaces="uap mp">
 
   <Identity
     Name="Giga50.TikWMTok"
     Publisher="CN=Giga50"
     Version="1.0.0.0" />
+
+  <mp:PhoneIdentity
+    PhoneProductId="{9DCEB21B-13D0-4C17-8D5A-5A7B7D2F1A40}"
+    PhonePublisherId="00000000-0000-0000-0000-000000000000" />
 
   <Properties>
     <DisplayName>TikWMTok</DisplayName>
@@ -24,7 +29,6 @@
 
   <Resources>
     <Resource Language="ru-RU" />
-    <Resource Language="en-US" />
   </Resources>
 
   <Applications>
@@ -35,14 +39,12 @@
 
       <uap:VisualElements
         DisplayName="TikWMTok"
-        Description="TikWMTok for Windows 10 Mobile"
+        Description="TikWMTok"
         BackgroundColor="#101116"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png">
-
         <uap:DefaultTile />
         <uap:SplashScreen Image="Assets\SplashScreen.png" />
-
       </uap:VisualElements>
     </Application>
   </Applications>
