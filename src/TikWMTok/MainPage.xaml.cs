@@ -1,12 +1,11 @@
 
 using System;
 using System.Collections.Generic;
+using System.Net.Http;
 using System.Threading.Tasks;
 using Windows.Data.Json;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Media;
-using Windows.Web.Http;
 
 namespace TikWMTok
 {
@@ -15,8 +14,10 @@ namespace TikWMTok
         private const string ApiUrl =
             "https://tikwmtok-api-fdat.onrender.com/api/feed";
 
-        private static readonly HttpClient Client =
-            new HttpClient();
+        private static readonly HttpClient Client = new HttpClient
+        {
+            Timeout = TimeSpan.FromSeconds(90)
+        };
 
         private readonly List<FeedVideo> _videos =
             new List<FeedVideo>();
@@ -28,7 +29,6 @@ namespace TikWMTok
         public MainPage()
         {
             InitializeComponent();
-
             Loaded += MainPage_Loaded;
             SizeChanged += MainPage_SizeChanged;
         }
@@ -37,6 +37,35 @@ namespace TikWMTok
             object sender, RoutedEventArgs e)
         {
             await LoadFeed();
+        }
+
+        private async Task<string> DownloadFeed()
+        {
+            Exception lastError = null;
+
+            for (int attempt = 1; attempt <= 2; attempt++)
+            {
+                StatusText.Text = attempt == 1
+                    ? "Подключаемся к серверу..."
+                    : "Сервер просыпается, повторяем запрос...";
+
+                try
+                {
+                    return await Client.GetStringAsync(
+                        new Uri(ApiUrl));
+                }
+                catch (Exception ex)
+                {
+                    lastError = ex;
+
+                    if (attempt < 2)
+                        await Task.Delay(4000);
+                }
+            }
+
+            throw new Exception(
+                "Сервер не ответил после двух попыток.",
+                lastError);
         }
 
         private async Task LoadFeed()
@@ -49,8 +78,7 @@ namespace TikWMTok
 
             try
             {
-                string response =
-                    await Client.GetStringAsync(new Uri(ApiUrl));
+                string response = await DownloadFeed();
 
                 JsonObject data = JsonObject.Parse(response);
                 IJsonValue videosValue;
@@ -104,7 +132,6 @@ namespace TikWMTok
 
                 VideoPlayer.Stop();
                 VideoPlayer.Source = null;
-
                 FeedPages.Children.Clear();
 
                 _pageHeight = FeedScroller.ActualHeight;
@@ -116,7 +143,6 @@ namespace TikWMTok
                 {
                     Grid page = new Grid();
                     page.Height = _pageHeight;
-
                     FeedPages.Children.Add(page);
                 }
 
@@ -132,14 +158,15 @@ namespace TikWMTok
                 }
 
                 StatusText.Text = _videos.Count + " видео";
-
                 FeedScroller.ChangeView(0, 0, null, true);
                 ShowVideo(0);
             }
             catch (Exception ex)
             {
-                StatusText.Text = "Ошибка подключения";
-                DescriptionText.Text = ex.Message;
+                StatusText.Text = "Не удалось загрузить ленту";
+                DescriptionText.Text =
+                    "Проверь интернет и попробуй обновить. " +
+                    ex.Message;
             }
             finally
             {
@@ -172,7 +199,6 @@ namespace TikWMTok
                 return;
 
             _currentIndex = index;
-
             FeedVideo video = _videos[index];
 
             try
