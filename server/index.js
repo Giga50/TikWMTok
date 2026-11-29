@@ -1,84 +1,93 @@
 
+'use strict';
+
 const express = require("express");
 const cors = require("cors");
-const { fetchRecommended } = require("./keyapi");
+const fs = require("fs");
+const path = require("path");
 
 const app = express();
+const VIDEO_DIR = path.join(__dirname, "videos");
 
+if (!fs.existsSync(VIDEO_DIR)) {
+  fs.mkdirSync(VIDEO_DIR, { recursive: true });
+}
+
+app.set("trust proxy", 1);
 app.use(cors());
 app.use(express.json());
 
-function getUrl(source) {
-  if (!source) return null;
+app.use("/videos", express.static(VIDEO_DIR, {
+  setHeaders(res) {
+    res.setHeader("Cache-Control", "public, max-age=3600");
+  }
+}));
 
-  const urls = source.url_list || [];
+function getVideos(req) {
+  const files = fs.readdirSync(VIDEO_DIR, { withFileTypes: true })
+    .filter(entry => entry.isFile() && /\.mp4$/i.test(entry.name))
+    .map(entry => entry.name)
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 
-  const candidates = [
-    ...urls,
-    source.uri
-  ];
+  const baseUrl = `https://${req.get("host")}`;
 
-  return candidates.find(url =>
-    typeof url === "string" &&
-    /^https:\/\//i.test(url)
-  ) || null;
-}
+  return files.map((file, index) => {
+    const name = path.basename(file, path.extname(file));
+    const coverFile = [`${name}.jpg`, `${name}.jpeg`, `${name}.png`]
+      .find(candidate => fs.existsSync(path.join(VIDEO_DIR, candidate)));
 
-function normalizeVideo(item) {
-  const video = item.video || {};
-  const author = item.author || {};
-  const stats = item.statistics || {};
-
-  return {
-    id: item.aweme_id || "",
-    description: item.desc || "",
-    author: author.nickname || "Unknown",
-    username: author.unique_id || "",
-    avatarUrl: getUrl(author.avatar_thumb),
-    videoUrl: getUrl(video.play_addr),
-    coverUrl: getUrl(video.cover),
-    duration: video.duration || 0,
-    views: stats.play_count || "0",
-    likes: stats.digg_count || "0",
-    comments: stats.comment_count || "0"
-  };
+    return {
+      id: name,
+      description: name.replace(/[_-]+/g, " "),
+      author: "TikWMTok",
+      username: "local_video",
+      avatarUrl: "",
+      videoUrl: `${baseUrl}/videos/${encodeURIComponent(file)}`,
+      coverUrl: coverFile
+        ? `${baseUrl}/videos/${encodeURIComponent(coverFile)}`
+        : "",
+      duration: 0,
+      views: "0",
+      likes: "0",
+      comments: "0",
+      position: index + 1
+    };
+  });
 }
 
 app.get("/", (req, res) => {
   res.json({
     name: "TikWMTok API",
     status: "online",
-    version: "2.0.0"
+    version: "3.0.0",
+    mode: "local-folder"
   });
 });
 
-app.get("/api/feed", async (req, res) => {
+app.get("/api/feed", (req, res) => {
   try {
-    const data = await fetchRecommended({
-      region: "US",
-      pullType: 0
-    });
-
-    const items = data?.data?.aweme_list || [];
-
-    const videos = items
-      .map(normalizeVideo)
-      .filter(item => item.id && item.videoUrl);
+    const videos = getVideos(req);
 
     res.json({
       status: "connected",
+      source: "server/videos",
       count: videos.length,
       videos
     });
   } catch (error) {
-    res.status(error.status || 500).json({
-      error: error.message || "Feed request failed"
+    console.error("[feed]", error);
+    res.status(500).json({
+      error: "Could not read videos folder"
     });
   }
+});
+
+app.get("/api/health", (req, res) => {
+  res.json({ status: "ok", mode: "local-folder" });
 });
 
 const PORT = process.env.PORT || 3000;
 
 app.listen(PORT, "0.0.0.0", () => {
-  console.log("TikWMTok API started on port " + PORT);
+  console.log("TikWMTok local video server started on port " + PORT);
 });
