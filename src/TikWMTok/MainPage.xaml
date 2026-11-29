@@ -4,34 +4,116 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Background="#101116">
 
-    <Grid Padding="16">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
+    <Grid x:Name="RootGrid" Background="#101116">
 
-        <TextBlock
-            Text="TikWMTok"
-            FontSize="28"
-            FontWeight="Bold"
-            Foreground="#7965ED"/>
+        <MediaElement
+            x:Name="VideoPlayer"
+            AutoPlay="True"
+            AreTransportControlsEnabled="False"
+            Stretch="UniformToFill"
+            IsHitTestVisible="False"
+            MediaFailed="VideoPlayer_MediaFailed"/>
 
-        <StackPanel Grid.Row="1"
-                    VerticalAlignment="Center"
-                    HorizontalAlignment="Center">
+        <ScrollViewer
+            x:Name="FeedScroller"
+            Background="Transparent"
+            VerticalScrollBarVisibility="Hidden"
+            HorizontalScrollBarVisibility="Disabled"
+            VerticalScrollMode="Enabled"
+            HorizontalScrollMode="Disabled"
+            VerticalSnapPointsType="Mandatory"
+            VerticalSnapPointsAlignment="Near"
+            ViewChanged="FeedScroller_ViewChanged">
+
+            <StackPanel x:Name="FeedPages"/>
+        </ScrollViewer>
+
+        <Grid
+            VerticalAlignment="Top"
+            Margin="18,14,18,0"
+            IsHitTestVisible="False">
+
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock
+                    Text="TikWMTok"
+                    FontSize="26"
+                    FontWeight="Bold"
+                    Foreground="White"/>
+
+                <Border
+                    Background="#7965ED"
+                    CornerRadius="5"
+                    Padding="7,3"
+                    VerticalAlignment="Center">
+
+                    <TextBlock
+                        Text="BETA"
+                        FontSize="11"
+                        FontWeight="Bold"
+                        Foreground="White"/>
+                </Border>
+            </StackPanel>
+
             <TextBlock
                 x:Name="StatusText"
-                Text="Загрузка ленты..."
-                FontSize="20"
+                Grid.Column="1"
+                Text="Загрузка..."
+                FontSize="12"
+                Foreground="#DDFFFFFF"
+                VerticalAlignment="Center"
+                TextAlignment="Right"/>
+        </Grid>
+
+        <StackPanel
+            VerticalAlignment="Bottom"
+            Margin="18,0,18,28"
+            IsHitTestVisible="False">
+
+            <TextBlock
+                x:Name="AuthorText"
+                FontSize="18"
+                FontWeight="Bold"
                 Foreground="White"
-                TextAlignment="Center"/>
+                TextWrapping="Wrap"/>
+
+            <TextBlock
+                x:Name="DescriptionText"
+                FontSize="15"
+                Foreground="White"
+                TextWrapping="Wrap"
+                MaxHeight="90"
+                Margin="0,5,0,0"/>
+
+            <TextBlock
+                x:Name="StatsText"
+                FontSize="12"
+                Foreground="#DDFFFFFF"
+                Margin="0,7,0,0"/>
+
+            <TextBlock
+                Text="Листай вверх для следующего видео"
+                FontSize="12"
+                Foreground="#BBBBBB"
+                Margin="0,12,0,0"/>
         </StackPanel>
 
-        <TextBlock
-            Grid.Row="2"
-            Text="TikWMTok • Windows 10 Mobile"
-            Foreground="#888888"
-            HorizontalAlignment="Center"/>
+        <Button
+            Content="↻"
+            FontSize="24"
+            Width="48"
+            Height="48"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Top"
+            Margin="0,58,14,0"
+            Background="#AA101116"
+            Foreground="White"
+            BorderThickness="0"
+            Click="RefreshButton_Click"/>
+
     </Grid>
 </Page>
