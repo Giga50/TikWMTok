@@ -1,5 +1,7 @@
+
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Windows.Data.Json;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
@@ -12,6 +14,9 @@ namespace TikWMTok
     {
         private const string ApiUrl =
             "https://tikwmtok-api-fdat.onrender.com/api/feed";
+
+        private static readonly HttpClient Client =
+            new HttpClient();
 
         private readonly List<FeedVideo> _videos =
             new List<FeedVideo>();
@@ -34,7 +39,7 @@ namespace TikWMTok
             await LoadFeed();
         }
 
-        private async System.Threading.Tasks.Task LoadFeed()
+        private async Task LoadFeed()
         {
             if (_isLoading)
                 return;
@@ -44,47 +49,61 @@ namespace TikWMTok
 
             try
             {
-                using (HttpClient client = new HttpClient())
+                string response =
+                    await Client.GetStringAsync(new Uri(ApiUrl));
+
+                JsonObject data = JsonObject.Parse(response);
+                IJsonValue videosValue;
+
+                if (!data.TryGetValue("videos", out videosValue) ||
+                    videosValue.ValueType != JsonValueType.Array)
                 {
-                    string response = await client.GetStringAsync(
-                        new Uri(ApiUrl));
-
-                    JsonObject data = JsonObject.Parse(response);
-                    IJsonValue videosValue;
-
-                    if (!data.TryGetValue("videos", out videosValue) ||
-                        videosValue.ValueType != JsonValueType.Array)
-                    {
-                        StatusText.Text = "Сервер не вернул ленту";
-                        return;
-                    }
-
-                    JsonArray array = videosValue.GetArray();
-                    _videos.Clear();
-
-                    foreach (IJsonValue value in array)
-                    {
-                        if (value.ValueType != JsonValueType.Object)
-                            continue;
-
-                        JsonObject item = value.GetObject();
-                        string videoUrl = ReadString(item, "videoUrl");
-
-                        if (String.IsNullOrWhiteSpace(videoUrl))
-                            continue;
-
-                        _videos.Add(new FeedVideo
-                        {
-                            VideoUrl = videoUrl,
-                            Author = ReadString(item, "author"),
-                            Username = ReadString(item, "username"),
-                            Description = ReadString(item, "description"),
-                            Views = ReadString(item, "views"),
-                            Likes = ReadString(item, "likes"),
-                            Comments = ReadString(item, "comments")
-                        });
-                    }
+                    StatusText.Text = "Ошибка формата ленты";
+                    return;
                 }
+
+                JsonArray array = videosValue.GetArray();
+                _videos.Clear();
+
+                foreach (IJsonValue value in array)
+                {
+                    if (value.ValueType != JsonValueType.Object)
+                        continue;
+
+                    JsonObject item = value.GetObject();
+
+                    string videoUrl =
+                        ReadString(item, "videoUrl");
+
+                    if (String.IsNullOrWhiteSpace(videoUrl))
+                        continue;
+
+                    Uri parsedUri;
+
+                    if (!Uri.TryCreate(
+                        videoUrl,
+                        UriKind.Absolute,
+                        out parsedUri))
+                        continue;
+
+                    if (parsedUri.Scheme != "https" &&
+                        parsedUri.Scheme != "http")
+                        continue;
+
+                    _videos.Add(new FeedVideo
+                    {
+                        VideoUrl = videoUrl,
+                        Author = ReadString(item, "author"),
+                        Username = ReadString(item, "username"),
+                        Description = ReadString(item, "description"),
+                        Views = ReadString(item, "views"),
+                        Likes = ReadString(item, "likes"),
+                        Comments = ReadString(item, "comments")
+                    });
+                }
+
+                VideoPlayer.Stop();
+                VideoPlayer.Source = null;
 
                 FeedPages.Children.Clear();
 
@@ -95,15 +114,13 @@ namespace TikWMTok
 
                 foreach (FeedVideo video in _videos)
                 {
-                    Grid page = new Grid
-                    {
-                        Height = _pageHeight,
-                        Background = new SolidColorBrush(
-                            Windows.UI.Colors.Transparent)
-                    };
+                    Grid page = new Grid();
+                    page.Height = _pageHeight;
 
                     FeedPages.Children.Add(page);
                 }
+
+                _currentIndex = -1;
 
                 if (_videos.Count == 0)
                 {
@@ -111,15 +128,13 @@ namespace TikWMTok
                     AuthorText.Text = "";
                     DescriptionText.Text = "Попробуй обновить ленту";
                     StatsText.Text = "";
+                    return;
                 }
-                else
-                {
-                    StatusText.Text = _videos.Count + " видео";
-                    _currentIndex = -1;
 
-                    FeedScroller.ChangeView(0, 0, null, true);
-                    ShowVideo(0);
-                }
+                StatusText.Text = _videos.Count + " видео";
+
+                FeedScroller.ChangeView(0, 0, null, true);
+                ShowVideo(0);
             }
             catch (Exception ex)
             {
@@ -137,8 +152,7 @@ namespace TikWMTok
         {
             IJsonValue value;
 
-            if (obj == null ||
-                !obj.TryGetValue(key, out value))
+            if (!obj.TryGetValue(key, out value))
                 return "";
 
             if (value.ValueType == JsonValueType.String)
@@ -158,12 +172,12 @@ namespace TikWMTok
                 return;
 
             _currentIndex = index;
+
             FeedVideo video = _videos[index];
 
             try
             {
                 VideoPlayer.Stop();
-                VideoPlayer.Source = null;
                 VideoPlayer.Source = new Uri(video.VideoUrl);
                 VideoPlayer.Play();
             }
@@ -195,12 +209,10 @@ namespace TikWMTok
             if (Int64.TryParse(value, out number))
             {
                 if (number >= 1000000)
-                    return (number / 1000000.0)
-                        .ToString("0.#") + "M";
+                    return (number / 1000000.0).ToString("0.#") + "M";
 
                 if (number >= 1000)
-                    return (number / 1000.0)
-                        .ToString("0.#") + "K";
+                    return (number / 1000.0).ToString("0.#") + "K";
             }
 
             return String.IsNullOrEmpty(value) ? "0" : value;
