@@ -1,4 +1,3 @@
-
 using System;
 using System.Collections.Generic;
 using System.Net.Http;
@@ -14,6 +13,9 @@ namespace TikWMTok
         private const string ApiUrl =
             "https://tikwmtok-api-fdat.onrender.com/api/feed";
 
+        private const string HealthUrl =
+            "https://tikwmtok-api-fdat.onrender.com/api/health";
+
         private static readonly HttpClient Client = new HttpClient
         {
             Timeout = TimeSpan.FromSeconds(90)
@@ -25,18 +27,57 @@ namespace TikWMTok
         private double _pageHeight = 640;
         private int _currentIndex = -1;
         private bool _isLoading;
+        private bool _isPaused;
+        private bool _heartbeatBusy;
+
+        private DispatcherTimer _heartbeatTimer;
 
         public MainPage()
         {
             InitializeComponent();
+
             Loaded += MainPage_Loaded;
             SizeChanged += MainPage_SizeChanged;
+
+            _heartbeatTimer = new DispatcherTimer();
+            _heartbeatTimer.Interval = TimeSpan.FromMinutes(1);
+            _heartbeatTimer.Tick += HeartbeatTimer_Tick;
         }
 
         private async void MainPage_Loaded(
             object sender, RoutedEventArgs e)
         {
+            _heartbeatTimer.Start();
+
+            await SendHeartbeat();
             await LoadFeed();
+        }
+
+        private async void HeartbeatTimer_Tick(
+            object sender, object e)
+        {
+            await SendHeartbeat();
+        }
+
+        private async Task SendHeartbeat()
+        {
+            if (_heartbeatBusy)
+                return;
+
+            _heartbeatBusy = true;
+
+            try
+            {
+                await Client.GetAsync(new Uri(HealthUrl));
+            }
+            catch
+            {
+                // Не прерываем воспроизведение при ошибке запроса.
+            }
+            finally
+            {
+                _heartbeatBusy = false;
+            }
         }
 
         private async Task<string> DownloadFeed()
@@ -45,10 +86,6 @@ namespace TikWMTok
 
             for (int attempt = 1; attempt <= 2; attempt++)
             {
-                StatusText.Text = attempt == 1
-                    ? "Подключаемся к серверу..."
-                    : "Сервер просыпается, повторяем запрос...";
-
                 try
                 {
                     return await Client.GetStringAsync(
@@ -74,7 +111,6 @@ namespace TikWMTok
                 return;
 
             _isLoading = true;
-            StatusText.Text = "Подключаемся...";
 
             try
             {
@@ -85,10 +121,7 @@ namespace TikWMTok
 
                 if (!data.TryGetValue("videos", out videosValue) ||
                     videosValue.ValueType != JsonValueType.Array)
-                {
-                    StatusText.Text = "Ошибка формата ленты";
                     return;
-                }
 
                 JsonArray array = videosValue.GetArray();
                 _videos.Clear();
@@ -99,9 +132,7 @@ namespace TikWMTok
                         continue;
 
                     JsonObject item = value.GetObject();
-
-                    string videoUrl =
-                        ReadString(item, "videoUrl");
+                    string videoUrl = ReadString(item, "videoUrl");
 
                     if (String.IsNullOrWhiteSpace(videoUrl))
                         continue;
@@ -120,18 +151,16 @@ namespace TikWMTok
 
                     _videos.Add(new FeedVideo
                     {
-                        VideoUrl = videoUrl,
-                        Author = ReadString(item, "author"),
-                        Username = ReadString(item, "username"),
-                        Description = ReadString(item, "description"),
-                        Views = ReadString(item, "views"),
-                        Likes = ReadString(item, "likes"),
-                        Comments = ReadString(item, "comments")
+                        VideoUrl = videoUrl
                     });
                 }
 
                 VideoPlayer.Stop();
                 VideoPlayer.Source = null;
+
+                _isPaused = false;
+                PauseButton.Content = "Ⅱ";
+
                 FeedPages.Children.Clear();
 
                 _pageHeight = FeedScroller.ActualHeight;
@@ -148,25 +177,15 @@ namespace TikWMTok
 
                 _currentIndex = -1;
 
-                if (_videos.Count == 0)
+                if (_videos.Count > 0)
                 {
-                    StatusText.Text = "Видео не найдены";
-                    AuthorText.Text = "";
-                    DescriptionText.Text = "Попробуй обновить ленту";
-                    StatsText.Text = "";
-                    return;
+                    FeedScroller.ChangeView(0, 0, null, true);
+                    ShowVideo(0);
                 }
-
-                StatusText.Text = _videos.Count + " видео";
-                FeedScroller.ChangeView(0, 0, null, true);
-                ShowVideo(0);
             }
-            catch (Exception ex)
+            catch
             {
-                StatusText.Text = "Не удалось загрузить ленту";
-                DescriptionText.Text =
-                    "Проверь интернет и попробуй обновить. " +
-                    ex.Message;
+                // Ошибка загрузки не закрывает приложение.
             }
             finally
             {
@@ -199,6 +218,9 @@ namespace TikWMTok
                 return;
 
             _currentIndex = index;
+            _isPaused = false;
+            PauseButton.Content = "Ⅱ";
+
             FeedVideo video = _videos[index];
 
             try
@@ -209,39 +231,7 @@ namespace TikWMTok
             }
             catch
             {
-                StatusText.Text = "Не удалось открыть видео";
             }
-
-            AuthorText.Text =
-                String.IsNullOrWhiteSpace(video.Username)
-                ? video.Author
-                : video.Author + "  @" + video.Username;
-
-            DescriptionText.Text = video.Description;
-
-            StatsText.Text =
-                "Просмотры " + FormatCount(video.Views) +
-                "   Лайки " + FormatCount(video.Likes) +
-                "   Комментарии " + FormatCount(video.Comments);
-
-            StatusText.Text =
-                (index + 1) + " / " + _videos.Count;
-        }
-
-        private static string FormatCount(string value)
-        {
-            long number;
-
-            if (Int64.TryParse(value, out number))
-            {
-                if (number >= 1000000)
-                    return (number / 1000000.0).ToString("0.#") + "M";
-
-                if (number >= 1000)
-                    return (number / 1000.0).ToString("0.#") + "K";
-            }
-
-            return String.IsNullOrEmpty(value) ? "0" : value;
         }
 
         private void FeedScroller_ViewChanged(
@@ -289,29 +279,36 @@ namespace TikWMTok
             }
         }
 
-        private async void RefreshButton_Click(
+        private void PauseButton_Click(
             object sender, RoutedEventArgs e)
         {
-            VideoPlayer.Stop();
-            await LoadFeed();
+            if (_currentIndex < 0 ||
+                _currentIndex >= _videos.Count)
+                return;
+
+            if (_isPaused)
+            {
+                VideoPlayer.Play();
+                _isPaused = false;
+                PauseButton.Content = "Ⅱ";
+            }
+            else
+            {
+                VideoPlayer.Pause();
+                _isPaused = true;
+                PauseButton.Content = "▶";
+            }
         }
 
         private void VideoPlayer_MediaFailed(
             object sender, ExceptionRoutedEventArgs e)
         {
-            StatusText.Text =
-                "Формат видео не поддерживается";
+            // Ошибка формата видео.
         }
 
         private sealed class FeedVideo
         {
             public string VideoUrl;
-            public string Author;
-            public string Username;
-            public string Description;
-            public string Views;
-            public string Likes;
-            public string Comments;
         }
     }
 }
