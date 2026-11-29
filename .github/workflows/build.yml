@@ -1,5 +1,4 @@
-
-name: Build TikWMTok
+name: Build TikWMTok Beta
 
 on:
   workflow_dispatch:
@@ -18,25 +17,43 @@ jobs:
       - name: Setup MSBuild
         uses: microsoft/setup-msbuild@v2
 
-      - name: Create app assets
+      - name: Create app assets from Logo.png
         shell: powershell
         run: |
-          New-Item -ItemType Directory -Force -Path "src/TikWMTok/Assets" | Out-Null
           Add-Type -AssemblyName System.Drawing
+          $logoPath = "src/TikWMTok/Assets/Logo.png"
 
-          function New-Png($path, $width, $height) {
+          if (!(Test-Path $logoPath)) {
+            throw "App icon not found: $logoPath"
+          }
+
+          function New-LogoPng($path, $width, $height, $maxLogoSize) {
+            $source = [System.Drawing.Image]::FromFile((Resolve-Path $logoPath))
             $bitmap = New-Object System.Drawing.Bitmap($width, $height)
             $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
             $graphics.Clear([System.Drawing.Color]::FromArgb(16, 17, 22))
+            $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
+            $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+            $graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+
+            $scale = [Math]::Min($maxLogoSize / $source.Width, $maxLogoSize / $source.Height)
+            $drawWidth = [int]($source.Width * $scale)
+            $drawHeight = [int]($source.Height * $scale)
+            $x = [int](($width - $drawWidth) / 2)
+            $y = [int](($height - $drawHeight) / 2)
+            $graphics.DrawImage($source, $x, $y, $drawWidth, $drawHeight)
+
             $bitmap.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
             $graphics.Dispose()
             $bitmap.Dispose()
+            $source.Dispose()
           }
 
-          New-Png "src/TikWMTok/Assets/StoreLogo.png" 50 50
-          New-Png "src/TikWMTok/Assets/Square150x150Logo.png" 150 150
-          New-Png "src/TikWMTok/Assets/Square44x44Logo.png" 44 44
-          New-Png "src/TikWMTok/Assets/SplashScreen.png" 620 300
+          New-Item -ItemType Directory -Force -Path "src/TikWMTok/Assets" | Out-Null
+          New-LogoPng "src/TikWMTok/Assets/StoreLogo.png" 50 50 44
+          New-LogoPng "src/TikWMTok/Assets/Square150x150Logo.png" 150 150 132
+          New-LogoPng "src/TikWMTok/Assets/Square44x44Logo.png" 44 44 40
+          New-LogoPng "src/TikWMTok/Assets/SplashScreen.png" 620 300 220
 
       - name: Create signing certificate
         shell: powershell
@@ -49,7 +66,7 @@ jobs:
             -Subject "CN=Giga50" `
             -KeyUsage DigitalSignature `
             -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3") `
-            -FriendlyName "TikWMTok" `
+            -FriendlyName "TikWMTok Beta" `
             -CertStoreLocation "Cert:\CurrentUser\My" `
             -KeyExportPolicy Exportable `
             -HashAlgorithm SHA256 `
@@ -57,21 +74,14 @@ jobs:
 
           $passwordText = [Guid]::NewGuid().ToString("N")
           $password = ConvertTo-SecureString $passwordText -Force -AsPlainText
-
           Export-PfxCertificate -Cert $cert -FilePath "$env:GITHUB_WORKSPACE/signing/TikWMTok.pfx" -Password $password | Out-Null
-
           Export-Certificate -Cert $cert -FilePath "$env:GITHUB_WORKSPACE/src/TikWMTok/artifacts/TikWMTok.cer" -Force | Out-Null
-
           "PACKAGE_CERT_PASSWORD=$passwordText" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
 
-      - name: Build signed ARM package
+      - name: Build signed ARM beta package
         shell: powershell
         run: |
           $pfx = "$env:GITHUB_WORKSPACE/signing/TikWMTok.pfx"
-
-          if (!(Test-Path $pfx)) {
-            throw "Certificate not found: $pfx"
-          }
 
           msbuild "src/TikWMTok/TikWMTok.csproj" `
             /restore `
@@ -84,12 +94,11 @@ jobs:
             /p:PackageCertificatePassword="$env:PACKAGE_CERT_PASSWORD" `
             /p:AppxPackageDir="artifacts\"
 
-      - name: Upload signed APPX and certificate
+      - name: Upload signed ARM beta and certificate
         uses: actions/upload-artifact@v4
         with:
-          name: TikWMTok-ARM-Signed
+          name: TikWMTok-Beta-ARM
           path: |
             src/TikWMTok/artifacts/**/*.appx
             src/TikWMTok/artifacts/TikWMTok.cer
           if-no-files-found: error
-          
